@@ -1,3 +1,5 @@
 docs/README.md
 zig-out/
 .zig-cache/
+demo/
+blog/
