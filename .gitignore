@@ -1,0 +1,3 @@
+docs/README.md
+zig-out/
+.zig-cache/

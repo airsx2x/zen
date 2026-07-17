@@ -1,0 +1,7 @@
+environments = ["dev"]
+current = "dev"
+cipher = "chacha20-poly1305"
+kdf = "pbkdf2-sha256"
+
+[kdf_params]
+iterations = 200000
