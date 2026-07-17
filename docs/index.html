@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>zen — Encrypted .env Manager</title>
+<meta name="description" content="Local-first, single-binary, zero-dependency CLI for encrypting and managing .env files. ChaCha20-Poly1305 + PBKDF2. No SaaS, no daemon.">
+<meta property="og:title" content="zen — Encrypted .env Manager">
+<meta property="og:description" content="Local-first, zero-dependency CLI. Encrypt .env files, commit safely to git, inject at runtime.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --bg: #0a0a0b;
+    --surface: #121214;
+    --surface-2: #1a1a1d;
+    --border: #26262a;
+    --text: #e6e6e8;
+    --text-dim: #8a8a92;
+    --text-mute: #5a5a62;
+    --accent: #10b981;
+    --accent-dim: #059669;
+    --danger: #ef4444;
+    --warn: #f59e0b;
+    --mono: ui-monospace, "SF Mono", "Menlo", "DejaVu Sans Mono", "Consolas", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  a { color: inherit; text-decoration: none; }
+
+  .container { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+  /* ─── Nav ─── */
+  nav {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(10,10,11,0.8);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav-inner {
+    display: flex; align-items: center; justify-content: space-between;
+    height: 60px;
+  }
+  .logo {
+    display: flex; align-items: center; gap: 8px;
+    font-weight: 600; font-size: 17px; letter-spacing: -0.01em;
+  }
+  .logo-mark {
+    width: 24px; height: 24px;
+    background: var(--accent);
+    border-radius: 6px;
+    display: grid; place-items: center;
+    color: #0a0a0b; font-weight: 800; font-size: 13px;
+  }
+  .nav-links { display: flex; gap: 28px; align-items: center; }
+  .nav-links a { color: var(--text-dim); font-size: 14px; transition: color 0.15s; }
+  .nav-links a:hover { color: var(--text); }
+  .nav-cta {
+    border: 1px solid var(--border);
+    padding: 6px 14px; border-radius: 6px;
+    font-size: 13px; color: var(--text) !important;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .nav-cta:hover { border-color: var(--accent); background: rgba(16,185,129,0.06); }
+
+  /* ─── Hero ─── */
+  .hero {
+    padding: 120px 0 80px;
+    text-align: center;
+    position: relative;
+  }
+  .hero::before {
+    content: ""; position: absolute; inset: 0;
+    background: radial-gradient(ellipse 80% 50% at 50% 0%, rgba(16,185,129,0.08), transparent 60%);
+    pointer-events: none;
+  }
+  .hero h1 {
+    font-size: clamp(48px, 8vw, 88px);
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    margin-bottom: 24px;
+  }
+  .hero h1 .dot { color: var(--accent); }
+  .hero .tagline {
+    font-size: clamp(18px, 2.5vw, 22px);
+    color: var(--text-dim);
+    max-width: 620px;
+    margin: 0 auto 40px;
+    letter-spacing: -0.01em;
+  }
+  .install {
+    display: inline-flex; align-items: center; gap: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 12px 20px;
+    border-radius: 8px;
+    font-family: var(--mono);
+    font-size: 14px;
+    margin-bottom: 32px;
+  }
+  .install .prompt { color: var(--accent); }
+  .install .cmd { color: var(--text); }
+  .install button {
+    background: none; border: none; cursor: pointer;
+    color: var(--text-mute); padding: 4px;
+    transition: color 0.15s;
+  }
+  .install button:hover { color: var(--text); }
+  .hero-cta {
+    display: flex; gap: 14px; justify-content: center; flex-wrap: wrap;
+  }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 12px 22px;
+    border-radius: 8px;
+    font-size: 14px; font-weight: 500;
+    transition: transform 0.1s, background 0.15s;
+  }
+  .btn-primary { background: var(--accent); color: #0a0a0b; }
+  .btn-primary:hover { background: var(--accent-dim); }
+  .btn-ghost { border: 1px solid var(--border); color: var(--text); }
+  .btn-ghost:hover { border-color: var(--text-dim); }
+  .btn:active { transform: translateY(1px); }
+
+  /* ─── Section ─── */
+  section { padding: 80px 0; }
+  .section-label {
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 12px;
+  }
+  .section-title {
+    font-size: clamp(30px, 4vw, 42px);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    margin-bottom: 16px;
+    line-height: 1.15;
+  }
+  .section-sub {
+    color: var(--text-dim);
+    font-size: 17px;
+    max-width: 600px;
+    margin-bottom: 56px;
+  }
+
+  /* ─── Pain points ─── */
+  .pains {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+  .pain {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 28px;
+  }
+  .pain-tag {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    margin-bottom: 14px;
+    letter-spacing: 0.04em;
+  }
+  .pain-bad .pain-tag { background: rgba(239,68,68,0.12); color: var(--danger); }
+  .pain h3 { font-size: 17px; margin-bottom: 8px; font-weight: 600; }
+  .pain p { color: var(--text-dim); font-size: 14px; }
+
+  /* ─── Features ─── */
+  .features {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .feature {
+    background: var(--bg);
+    padding: 32px;
+  }
+  .feature-icon {
+    width: 36px; height: 36px;
+    border-radius: 8px;
+    background: rgba(16,185,129,0.1);
+    color: var(--accent);
+    display: grid; place-items: center;
+    margin-bottom: 18px;
+    font-size: 18px;
+  }
+  .feature h3 { font-size: 16px; margin-bottom: 8px; font-weight: 600; }
+  .feature p { color: var(--text-dim); font-size: 14px; line-height: 1.55; }
+
+  /* ─── Terminal ─── */
+  .terminal-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 20px 60px -20px rgba(0,0,0,0.6);
+  }
+  .terminal-head {
+    background: var(--surface-2);
+    padding: 12px 16px;
+    display: flex; align-items: center; gap: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .terminal-dot {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: #3a3a3e;
+  }
+  .terminal-title {
+    margin-left: auto;
+    color: var(--text-mute);
+    font-size: 12px;
+    font-family: var(--mono);
+  }
+  .terminal-body {
+    padding: 24px;
+    font-family: var(--mono);
+    font-size: 13.5px;
+    line-height: 1.75;
+    color: var(--text);
+  }
+  .terminal-body .cmd { color: var(--accent); }
+  .terminal-body .out { color: var(--text-dim); }
+  .terminal-body .dim { color: var(--text-mute); }
+  .terminal-body .ok { color: var(--accent); }
+  .terminal-body .warn { color: var(--warn); }
+  .terminal-body .cursor {
+    display: inline-block;
+    width: 8px; height: 16px;
+    background: var(--accent);
+    vertical-align: text-bottom;
+    animation: blink 1s steps(2) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* ─── Crypto ─── */
+  .crypto-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 40px;
+    align-items: center;
+  }
+  .crypto-spec {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 24px;
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+  .crypto-spec .row {
+    display: flex; justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .crypto-spec .row:last-child { border-bottom: none; }
+  .crypto-spec .k { color: var(--text-dim); }
+  .crypto-spec .v { color: var(--text); }
+
+  /* ─── Comparison ─── */
+  .compare {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+  .compare th, .compare td {
+    text-align: left;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .compare th {
+    color: var(--text-dim);
+    font-weight: 500;
+    font-size: 13px;
+  }
+  .compare td:first-child { font-weight: 500; }
+  .compare .yes { color: var(--accent); }
+  .compare .no { color: var(--text-mute); }
+  .compare tr:hover { background: var(--surface); }
+
+  /* ─── CTA ─── */
+  .cta {
+    text-align: center;
+    padding: 100px 0;
+    background:
+      radial-gradient(ellipse 60% 80% at 50% 50%, rgba(16,185,129,0.08), transparent 70%);
+  }
+  .cta h2 {
+    font-size: clamp(32px, 5vw, 48px);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    margin-bottom: 16px;
+  }
+  .cta p { color: var(--text-dim); margin-bottom: 32px; font-size: 17px; }
+
+  /* ─── Footer ─── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 40px 0;
+    color: var(--text-mute);
+    font-size: 13px;
+  }
+  .footer-inner {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;
+  }
+  .footer-links { display: flex; gap: 20px; }
+  .footer-links a:hover { color: var(--text); }
+
+  /* ─── Reveal animation ─── */
+  .reveal { opacity: 0; transform: translateY(20px); transition: opacity 0.6s, transform 0.6s; }
+  .reveal.in { opacity: 1; transform: none; }
+
+  /* ─── Responsive ─── */
+  @media (max-width: 768px) {
+    .pains, .features { grid-template-columns: 1fr; }
+    .crypto-grid { grid-template-columns: 1fr; }
+    .nav-links a:not(.nav-cta) { display: none; }
+    .hero { padding: 80px 0 60px; }
+    section { padding: 60px 0; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="container nav-inner">
+    <a class="logo" href="#">
+      <span class="logo-mark">z</span>
+      <span>zen</span>
+    </a>
+    <div class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#compare">Compare</a>
+      <a class="nav-cta" href="https://github.com/airsx2x/zen" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="container">
+    <h1>zen<span class="dot">.</span></h1>
+    <p class="tagline">Encrypted <code style="font-family:var(--mono);color:var(--text)">.env</code> manager. Local-first. Zero dependencies. A single 200KB binary.</p>
+    <div class="install">
+      <span class="prompt">$</span>
+      <span class="cmd" id="install-cmd">curl -fsSL https://github.com/airsx2x/zen/releases/latest/download/install.sh | sh</span>
+      <button onclick="copyInstall()" aria-label="Copy install command">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      </button>
+    </div>
+    <div class="hero-cta">
+      <a class="btn btn-primary" href="https://github.com/airsx2x/zen" target="_blank" rel="noopener">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.4.5 0 5.9 0 12.5c0 5.3 3.4 9.8 8.2 11.4.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.8.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 24 12.5C24 5.9 18.6.5 12 .5z"/></svg>
+        View on GitHub
+      </a>
+      <a class="btn btn-ghost" href="#how">See how it works</a>
+    </div>
+  </div>
+</header>
+
+<section id="problem">
+  <div class="container">
+    <div class="section-label reveal">The problem</div>
+    <h2 class="section-title reveal">Three bad options, no good one.</h2>
+    <p class="section-sub reveal">Every team handles <code style="font-family:var(--mono)">.env</code> files badly. zen is the option that was missing.</p>
+    <div class="pains">
+      <div class="pain pain-bad reveal">
+        <span class="pain-tag">OPTION 1</span>
+        <h3>Plaintext .env + gitignore</h3>
+        <p>Secrets shared via Slack, never rotated, prod creds reused in dev. Not management — neglect.</p>
+      </div>
+      <div class="pain pain-bad reveal">
+        <span class="pain-tag">OPTION 2</span>
+        <h3>Vault / Secrets Manager</h3>
+        <p>Secure, but overkill for small teams. Infrastructure to maintain, integration code to write, network required.</p>
+      </div>
+      <div class="pain pain-bad reveal">
+        <span class="pain-tag">OPTION 3</span>
+        <h3>SaaS (Doppler, etc.)</h3>
+        <p>Secrets leave your machine. Compliance nightmare for finance, healthcare, gov. Monthly fees add up.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="container">
+    <div class="section-label reveal">Features</div>
+    <h2 class="section-title reveal">Built for developers who want simple and secure.</h2>
+    <p class="section-sub reveal">No daemon. No account. No server. Just a binary and your password.</p>
+    <div class="features">
+      <div class="feature reveal">
+        <div class="feature-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <h3>Real encryption</h3>
+        <p>ChaCha20-Poly1305 AEAD. Key derived from your password via PBKDF2-SHA256, 200k iterations. Same family as TLS 1.3.</p>
+      </div>
+      <div class="feature reveal">
+        <div class="feature-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9"/><path d="M21 3v6h-6"/></svg>
+        </div>
+        <h3>Local-first</h3>
+        <p>Zero network requests. Secrets stay on disk. Team collaboration happens through git — that's it.</p>
+      </div>
+      <div class="feature reveal">
+        <div class="feature-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
+        </div>
+        <h3>Single 200KB binary</h3>
+        <p>Static linked, zero runtime deps. No Node.js, no Python, no Homebrew. Just <code style="font-family:var(--mono)">curl</code> and run.</p>
+      </div>
+      <div class="feature reveal">
+        <div class="feature-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-5"/></svg>
+        </div>
+        <h3>Multi-environment</h3>
+        <p>dev / staging / production. <code style="font-family:var(--mono)">zen use staging</code> switches context. One command, one source of truth.</p>
+      </div>
+      <div class="feature reveal">
+        <div class="feature-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+        </div>
+        <h3>Inject and run</h3>
+        <p><code style="font-family:var(--mono)">zen run -- ./server</code> decrypts, injects into the child process, propagates exit code. Drop-in replacement.</p>
+      </div>
+      <div class="feature reveal">
+        <div class="feature-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </div>
+        <h3>Memory-safe</h3>
+        <p>Passwords and derived keys wiped with <code style="font-family:var(--mono)">secureZero</code>. Compiler can't optimize it away. GC languages can't guarantee this.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="container">
+    <div class="section-label reveal">How it works</div>
+    <h2 class="section-title reveal">Five commands. That's the whole tool.</h2>
+    <p class="section-sub reveal">From init to running your server in under a minute.</p>
+    <div class="terminal-wrap reveal">
+      <div class="terminal-head">
+        <div class="terminal-dot"></div>
+        <div class="terminal-dot"></div>
+        <div class="terminal-dot"></div>
+        <div class="terminal-title">zen-demo — zsh</div>
+      </div>
+      <div class="terminal-body">
+<span class="cmd">zen init</span>
+<span class="ok">initialized zen (.zen/config.toml)</span>
+<span class="dim">edit .zen/config.toml to add environments, then run 'zen encrypt .env'</span>
+
+<span class="cmd">cat &gt; .env &lt;&lt; 'EOF'</span>
+<span class="out">DATABASE_URL=postgres://localhost/dev</span>
+<span class="out">API_KEY=secret123</span>
+<span class="out">EOF</span>
+
+<span class="cmd">zen encrypt .env</span>
+<span class="out">Password: ********</span>
+<span class="out">Confirm: ********</span>
+<span class="ok">encrypted .env → .env.dev.enc</span>
+
+<span class="cmd">zen decrypt .env.dev.enc</span>
+<span class="out">Password: ********</span>
+<span class="out">DATABASE_URL=postgres://localhost/dev</span>
+<span class="out">API_KEY=secret123</span>
+
+<span class="cmd">zen use dev</span>
+<span class="ok">switched to dev</span>
+
+<span class="cmd">zen run -- printenv API_KEY</span>
+<span class="out">Password: ********</span>
+<span class="ok">secret123</span>
+
+<span class="cmd">zen run -- ./server</span><span class="cursor"></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section style="background:var(--surface);border-top:1px solid var(--border);border-bottom:1px solid var(--border)">
+  <div class="container">
+    <div class="section-label reveal">Cryptography</div>
+    <h2 class="section-title reveal">No obfuscation. Real, audited primitives.</h2>
+    <p class="section-sub reveal">zen uses the same family of algorithms as TLS 1.3 and WireGuard. The key never leaves your head.</p>
+    <div class="crypto-grid">
+      <div class="reveal">
+        <p style="color:var(--text-dim);margin-bottom:20px;font-size:15px">
+          The ciphertext format binds the header to the encrypted payload via AEAD associated data, preventing header tampering. Every encryption generates fresh random salt and nonce — identical plaintexts produce completely different ciphertexts.
+        </p>
+        <p style="color:var(--text-dim);font-size:15px">
+          The key is derived from your password via PBKDF2-SHA256 at 200,000 iterations (OWASP 2026 recommendation). It lives only in memory, and is wiped with <code style="font-family:var(--mono)">secureZero</code> after use.
+        </p>
+      </div>
+      <div class="crypto-spec reveal">
+        <div class="row"><span class="k">Cipher</span><span class="v">ChaCha20-Poly1305</span></div>
+        <div class="row"><span class="k">KDF</span><span class="v">PBKDF2-SHA256</span></div>
+        <div class="row"><span class="k">Iterations</span><span class="v">200,000</span></div>
+        <div class="row"><span class="k">Salt</span><span class="v">16 bytes (random)</span></div>
+        <div class="row"><span class="k">Nonce</span><span class="v">12 bytes (random)</span></div>
+        <div class="row"><span class="k">Tag</span><span class="v">16 bytes (AEAD)</span></div>
+        <div class="row"><span class="k">Header</span><span class="v">magic | ver | salt | nonce</span></div>
+        <div class="row"><span class="k">AD</span><span class="v">magic ++ version</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="container">
+    <div class="section-label reveal">Compare</div>
+    <h2 class="section-title reveal">How zen stacks up.</h2>
+    <p class="section-sub reveal">For independent developers and small teams who want real security without the overhead.</p>
+    <div class="reveal" style="overflow-x:auto">
+      <table class="compare">
+        <thead>
+          <tr>
+            <th></th>
+            <th>Plaintext .env</th>
+            <th>Vault</th>
+            <th>SaaS (Doppler)</th>
+            <th>zen</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Encrypted at rest</td>
+            <td class="no">—</td>
+            <td class="yes">Yes</td>
+            <td class="yes">Yes</td>
+            <td class="yes">Yes</td>
+          </tr>
+          <tr>
+            <td>No server required</td>
+            <td class="yes">Yes</td>
+            <td class="no">—</td>
+            <td class="no">—</td>
+            <td class="yes">Yes</td>
+          </tr>
+          <tr>
+            <td>Works offline</td>
+            <td class="yes">Yes</td>
+            <td class="no">—</td>
+            <td class="no">—</td>
+            <td class="yes">Yes</td>
+          </tr>
+          <tr>
+            <td>Git-native workflow</td>
+            <td class="no">—</td>
+            <td class="no">—</td>
+            <td class="no">—</td>
+            <td class="yes">Yes</td>
+          </tr>
+          <tr>
+            <td>Single binary</td>
+            <td class="yes">N/A</td>
+            <td class="no">Server + agent</td>
+            <td class="no">CLI + account</td>
+            <td class="yes">200KB</td>
+          </tr>
+          <tr>
+            <td>No account / SaaS</td>
+            <td class="yes">Yes</td>
+            <td class="yes">Yes</td>
+            <td class="no">—</td>
+            <td class="yes">Yes</td>
+          </tr>
+          <tr>
+            <td>Free / open source</td>
+            <td class="yes">Yes</td>
+            <td class="yes">Yes</td>
+            <td class="no">Paid tiers</td>
+            <td class="yes">MIT</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="cta">
+  <div class="container">
+    <h2>Stop sharing secrets in Slack.</h2>
+    <p>Encrypt your <code style="font-family:var(--mono)">.env</code>. Commit it. Sleep better.</p>
+    <div class="hero-cta">
+      <a class="btn btn-primary" href="https://github.com/airsx2x/zen" target="_blank" rel="noopener">Get zen</a>
+      <a class="btn btn-ghost" href="https://github.com/airsx2x/zen/blob/main/README.md" target="_blank" rel="noopener">Read the docs</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="container footer-inner">
+    <div>MIT License · Built with Zig 0.16.0</div>
+    <div class="footer-links">
+      <a href="https://github.com/airsx2x/zen" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/airsx2x/zen/blob/main/README.md" target="_blank" rel="noopener">Docs</a>
+      <a href="https://github.com/airsx2x/zen/blob/main/blog/why-i-built-zen.en.md" target="_blank" rel="noopener">Blog</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // Copy install command
+  function copyInstall() {
+    const cmd = document.getElementById('install-cmd').textContent;
+    navigator.clipboard.writeText(cmd).then(() => {
+      const btn = event.currentTarget;
+      const original = btn.innerHTML;
+      btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>';
+      setTimeout(() => { btn.innerHTML = original; }, 1500);
+    });
+  }
+
+  // Reveal on scroll
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry, i) => {
+      if (entry.isIntersecting) {
+        setTimeout(() => entry.target.classList.add('in'), i * 60);
+        observer.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+
+  document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+</script>
+
+</body>
+</html>
